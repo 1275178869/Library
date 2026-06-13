@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>智慧图书馆 · 座位系统</title>
+<link rel="stylesheet" href="/static/css/main.css">
+<style>
+/* ── Login Page ── */
+.login-wrap {
+  min-height: 100vh;
+  display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(ellipse at 60% 40%, #0d2a17 0%, #0d1117 60%);
+}
+.login-box {
+  width: 360px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 40px 36px;
+  box-shadow: var(--shadow);
+}
+.login-logo { text-align: center; margin-bottom: 28px; }
+.login-logo .icon { font-size: 3rem; display: block; margin-bottom: 8px; }
+.login-logo h1 { font-size: 1.3rem; }
+.login-logo p { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+
+/* ── Reservation card ── */
+.res-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  margin-bottom: 12px;
+  display: flex; align-items: flex-start; gap: 14px;
+}
+.res-card-icon { font-size: 1.8rem; flex-shrink: 0; }
+.res-card-body { flex: 1; }
+.res-card-title { font-weight: 600; margin-bottom: 4px; }
+.res-card-meta  { font-size: 12px; color: var(--text-muted); display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; }
+.res-card-actions { display: flex; gap: 8px; margin-top: 12px; }
+
+/* ── Tabs ── */
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: 20px; }
+.tab-btn {
+  padding: 8px 18px; border: none; background: none;
+  color: var(--text-muted); font-family: inherit; font-size: 13px;
+  cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px;
+  transition: all .15s;
+}
+.tab-btn.active { color: var(--accent2); border-bottom-color: var(--accent2); }
+
+/* ── Credit display ── */
+.credit-ring { text-align: center; padding: 20px; }
+.credit-score-big { font-size: 4rem; font-weight: 700; font-family: 'JetBrains Mono', monospace; }
+.credit-label { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+.credit-bar { height: 6px; background: var(--border); border-radius: 3px; margin: 12px 0; overflow: hidden; }
+.credit-bar-fill { height: 100%; border-radius: 3px; transition: width .5s; }
+</style>
+</head>
+<body>
+
+<!-- ====== LOGIN PAGE ====== -->
+<div id="page-login" class="login-wrap">
+  <div class="login-box">
+    <div class="login-logo">
+      <span class="icon">📚</span>
+      <h1>智慧图书馆</h1>
+      <p>座位预约与管理系统</p>
+    </div>
+    <div class="form-group">
+      <label class="form-label">学号</label>
+      <input id="login-sid" class="form-input" placeholder="请输入学号" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">密码</label>
+      <input id="login-pwd" class="form-input" type="password" placeholder="请输入密码" />
+    </div>
+    <button class="btn btn-primary" style="width:100%; justify-content:center;" onclick="doLogin()">登 录</button>
+    <p style="text-align:center; margin-top:16px; font-size:12px; color:var(--text-muted)">
+      管理员入口：<a href="/admin">点击跳转</a>
+    </p>
+    <div style="margin-top:20px; padding:12px; background:var(--surface2); border-radius:6px; font-size:12px; color:var(--text-muted);">
+      <strong>测试账号：</strong><br>
+      学生：225150501021 / pass1234<br>
+      管理员：admin001 / admin123
+    </div>
+  </div>
+</div>
+
+<!-- ====== MAIN APP ====== -->
+<div id="app" style="display:none">
+  <nav class="nav">
+    <div class="nav-brand"><span class="nav-logo">📚</span>智慧图书馆</div>
+    <div class="nav-links">
+      <button class="nav-link active" id="nav-home"  onclick="showPage('home')">首页</button>
+      <button class="nav-link" id="nav-seats"        onclick="showPage('seats')">座位查询</button>
+      <button class="nav-link" id="nav-my-res"       onclick="showPage('my-res')">我的预约</button>
+      <button class="nav-link" id="nav-profile"      onclick="showPage('profile')">个人中心</button>
+    </div>
+    <div class="nav-user">
+      <div class="nav-avatar" id="nav-avatar">?</div>
+      <span id="nav-name"></span>
+      <button class="btn btn-sm" onclick="doLogout()">退出</button>
+    </div>
+  </nav>
+
+  <!-- HOME PAGE -->
+  <div id="page-home" class="page">
+    <div class="page-header">
+      <div>
+        <div class="page-title" id="home-greeting">你好！</div>
+        <div style="color:var(--text-muted); font-size:13px; margin-top:4px;">今日图书馆实时状况</div>
+      </div>
+    </div>
+    <div class="grid-4" style="margin-bottom:24px;" id="home-stats">
+      <div class="card stat-card"><div class="stat-label">总座位</div><div class="stat-value" id="s-total">—</div></div>
+      <div class="card stat-card"><div class="stat-label">空闲座位</div><div class="stat-value" style="color:var(--idle)" id="s-idle">—</div></div>
+      <div class="card stat-card"><div class="stat-label">使用率</div><div class="stat-value" id="s-rate">—</div></div>
+      <div class="card stat-card"><div class="stat-label">今日预约</div><div class="stat-value" id="s-res">—</div></div>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <h3 style="margin-bottom:16px;">📌 快捷操作</h3>
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          <button class="btn btn-primary" onclick="showPage('seats')" style="justify-content:center">🪑 查询并预约座位</button>
+          <button class="btn" onclick="showPage('my-res')" style="justify-content:center">📋 查看我的预约</button>
+          <button class="btn" onclick="showPage('profile')" style="justify-content:center">⭐ 查看信用积分</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3 style="margin-bottom:16px;">📢 公告通知</h3>
+        <div style="font-size:13px; line-height:1.8; color:var(--text-muted);">
+          <div style="padding:10px 0; border-bottom:1px solid var(--border);">📌 图书馆每月1日积分自动重置，请合理使用座位资源。</div>
+          <div style="padding:10px 0; border-bottom:1px solid var(--border);">⚠️ 预约后15分钟内须签到，超时自动取消并扣除10分。</div>
+          <div style="padding:10px 0;">✅ 完整流程（预约→签到→签退）将获得 +1 积分奖励。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SEATS PAGE -->
+  <div id="page-seats" class="page" style="display:none">
+    <div class="page-header">
+      <div class="page-title">🪑 座位查询</div>
+    </div>
+    <div class="card" style="margin-bottom:16px;">
+      <div class="filter-bar">
+        <select id="seat-building" class="form-input" onchange="loadAreas()" style="width:140px">
+          <option value="">选择楼栋</option>
+        </select>
+        <select id="seat-area" class="form-input" onchange="loadSeats()" style="width:160px">
+          <option value="">选择区域</option>
+        </select>
+        <select id="seat-status" class="form-input" onchange="loadSeats()" style="width:140px">
+          <option value="">全部状态</option>
+          <option value="idle">空闲</option>
+          <option value="occupied">使用中</option>
+          <option value="temp_leave">短暂离座</option>
+          <option value="hogging">长期占座</option>
+          <option value="maintenance">维修中</option>
+        </select>
+        <button class="btn btn-primary" onclick="loadSeats()">刷新</button>
+      </div>
+      <div id="seat-legend"></div>
+    </div>
+    <div class="card">
+      <div id="seat-grid-wrap">
+        <div class="empty"><div class="empty-icon">🪑</div><p>请先选择楼栋和区域</p></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MY RESERVATIONS PAGE -->
+  <div id="page-my-res" class="page" style="display:none">
+    <div class="page-header">
+      <div class="page-title">📋 我的预约</div>
+      <button class="btn btn-primary" onclick="showPage('seats')">+ 新建预约</button>
+    </div>
+    <div class="tabs">
+      <button class="tab-btn active" onclick="filterRes('all',this)">全部</button>
+      <button class="tab-btn" onclick="filterRes('pending',this)">待签到</button>
+      <button class="tab-btn" onclick="filterRes('active',this)">使用中</button>
+      <button class="tab-btn" onclick="filterRes('completed',this)">已完成</button>
+      <button class="tab-btn" onclick="filterRes('cancelled',this)">已取消</button>
+      <button class="tab-btn" onclick="filterRes('no_show',this)">未签到</button>
+    </div>
+    <div id="res-list"><div class="loading">加载中…</div></div>
+  </div>
+
+  <!-- PROFILE PAGE -->
+  <div id="page-profile" class="page" style="display:none">
+    <div class="page-header"><div class="page-title">👤 个人中心</div></div>
+    <div class="grid-2">
+      <div>
+        <div class="card" style="margin-bottom:16px;">
+          <h3 style="margin-bottom:16px;">信用积分</h3>
+          <div class="credit-ring">
+            <div class="credit-score-big" id="profile-score">—</div>
+            <div class="credit-label">/ 100 分</div>
+            <div class="credit-bar"><div class="credit-bar-fill" id="profile-bar"></div></div>
+            <div id="profile-ban" style="margin-top:8px; font-size:12px;"></div>
+          </div>
+          <div style="font-size:12px; color:var(--text-muted); line-height:1.8; margin-top:8px;">
+            <div>≥80分：正常预约 &nbsp;│&nbsp; 60-79：限制7天</div>
+            <div>40-59：限制30天 &nbsp;│&nbsp; &lt;40：限制90天</div>
+          </div>
+        </div>
+        <div class="card">
+          <h3 style="margin-bottom:16px;">积分记录</h3>
+          <div id="credit-logs"><div class="loading">加载中…</div></div>
+        </div>
+      </div>
+      <div>
+        <div class="card">
+          <h3 style="margin-bottom:16px;">违规记录</h3>
+          <div id="vio-list"><div class="loading">加载中…</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/static/js/shared.js"></script>
+<script>
+// ─── State ────────────────────────────────────────────────────────────────────
+let allReservations = [];
+let currentResFilter = 'all';
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+window.onload = async () => {
+  if (auth.token) {
+    showApp();
+  } else {
+    showLoginPage();
+  }
+};
+
+function showLoginPage() {
+  document.getElementById('page-login').style.display = 'flex';
+  document.getElementById('app').style.display = 'none';
+}
+
+function showApp() {
+  document.getElementById('page-login').style.display = 'none';
+  document.getElementById('app').style.display = 'block';
+  const name = auth.name || '';
+  document.getElementById('nav-name').textContent = name;
+  document.getElementById('nav-avatar').textContent = name[0] || '?';
+  document.getElementById('home-greeting').textContent = `你好，${name}！`;
+  loadBuildings();
+  showPage('home');
+  initWebSocket();
+}
+
+// ─── Auth ─────────────────────────────────────────────────────────────────────
+async function doLogin() {
+  const sid = document.getElementById('login-sid').value.trim();
+  const pwd = document.getElementById('login-pwd').value;
+  if (!sid || !pwd) { toast('请填写学号和密码', 'warn'); return; }
+  const data = await POST('/api/auth/login', { student_id: sid, password: pwd });
+  if (!data) return;
+  if (data.role === 'admin') {
+    auth.save(data);
+    location.href = '/admin';
+    return;
+  }
+  auth.save(data);
+  showApp();
+  toast(`欢迎回来，${data.name}！`, 'success');
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && document.getElementById('page-login').style.display !== 'none') doLogin();
+});
+
+function doLogout() {
+  auth.clear();
+  location.reload();
+}
+
+// ─── Page routing ─────────────────────────────────────────────────────────────
+function showPage(name) {
+  ['home','seats','my-res','profile'].forEach(p => {
+    document.getElementById('page-' + p).style.display = p === name ? 'block' : 'none';
+    const navEl = document.getElementById('nav-' + p);
+    if (navEl) navEl.classList.toggle('active', p === name);
+  });
+  if (name === 'home')    loadHomeStats();
+  if (name === 'my-res')  loadMyReservations();
+  if (name === 'profile') loadProfile();
+}
+
+// ─── Home ─────────────────────────────────────────────────────────────────────
+async function loadHomeStats() {
+  const d = await GET('/api/stats/overview');
+  if (!d) return;
+  document.getElementById('s-total').textContent = d.total_seats;
+  document.getElementById('s-idle').textContent  = d.idle_seats;
+  document.getElementById('s-rate').textContent  = d.usage_rate + '%';
+  document.getElementById('s-res').textContent   = d.today_reservations;
+}
+
+// ─── Seats ────────────────────────────────────────────────────────────────────
+async function loadBuildings() {
+  const data = await GET('/api/buildings');
+  if (!data) return;
+  const sel = document.getElementById('seat-building');
+  data.forEach(b => {
+    const o = document.createElement('option');
+    o.value = b.id; o.textContent = b.name;
+    sel.appendChild(o);
+  });
+  document.getElementById('seat-legend').innerHTML = renderLegend();
+}
+
+async function loadAreas() {
+  const bid = document.getElementById('seat-building').value;
+  const sel = document.getElementById('seat-area');
+  sel.innerHTML = '<option value="">选择区域</option>';
+  if (!bid) return;
+  const data = await GET(`/api/areas?building_id=${bid}`);
+  if (!data) return;
+  data.forEach(a => {
+    const o = document.createElement('option');
+    o.value = a.id; o.textContent = `${a.floor}楼 · ${a.name}`;
+    sel.appendChild(o);
+  });
+}
+
+async function loadSeats() {
+  const area  = document.getElementById('seat-area').value;
+  const status = document.getElementById('seat-status').value;
+  const wrap  = document.getElementById('seat-grid-wrap');
+  if (!area) { wrap.innerHTML = '<div class="empty"><div class="empty-icon">🪑</div><p>请先选择区域</p></div>'; return; }
+  wrap.innerHTML = '<div class="loading">加载座位中…</div>';
+  let url = `/api/seats?area_id=${area}`;
+  if (status) url += `&status=${status}`;
+  const data = await GET(url);
+  if (!data) return;
+  if (!data.length) { wrap.innerHTML = '<div class="empty"><div class="empty-icon">🔍</div><p>没有符合条件的座位</p></div>'; return; }
+  // Store seats in a map for safe retrieval by ID
+  window._seatMap = {};
+  data.forEach(s => { window._seatMap[s.id] = s; });
+  wrap.innerHTML = `<div class="seat-grid">${data.map(s => `
+    <div class="seat-cell ${s.status}" onclick="clickSeat(${s.id})">
+      <div class="seat-no">${s.seat_no}</div>
+      <div style="font-size:10px; margin:2px 0;">${STATUS_LABELS[s.status] || s.status}</div>
+      <div class="seat-icons">${s.has_power ? '🔌' : ''}${s.has_network ? '🌐' : ''}</div>
+    </div>`).join('')}</div>`;
+}
+
+function clickSeat(seatId) {
+  const seat = window._seatMap && window._seatMap[seatId];
+  if (!seat) { toast('座位数据加载失败，请刷新', 'warn'); return; }
+  if (['occupied','maintenance'].includes(seat.status)) {
+    toast(`该座位「${STATUS_LABELS[seat.status]}」，无法预约`, 'warn'); return;
+  }
+  showReserveModal(seat);
+}
+
+function showReserveModal(seat) {
+  const defStart = localDatetimeValue(1);   // 1小时后
+  const defEnd   = localDatetimeValue(3);   // 3小时后
+
+  const overlay = openModal(`
+    <div class="modal-title">预约座位</div>
+    <div style="margin-bottom:16px;">
+      <div style="font-size:13px; color:var(--text-muted);">座位编号</div>
+      <div style="font-size:1.1rem; font-weight:600; margin-top:4px;">${seat.seat_no}
+        <span style="margin-left:8px;">${seat.has_power ? '🔌' : ''}${seat.has_network ? '🌐' : ''}</span>
+      </div>
+      <div style="font-size:12px; color:var(--text-muted); margin-top:4px;">${seat.building_name || ''} · ${seat.area_name || ''} · ${seat.floor || ''}楼</div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">开始时间</label>
+      <input id="r-start" class="form-input" type="datetime-local" value="${defStart}" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">结束时间</label>
+      <input id="r-end" class="form-input" type="datetime-local" value="${defEnd}" />
+    </div>
+    <div style="font-size:12px; color:var(--text-muted); margin-bottom:16px;">
+      ⚠️ 单次最多4小时 · 每日最多3次 · 预约后15分钟内须签到
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="this.closest('.modal-overlay').remove()">取消</button>
+      <button class="btn btn-primary" onclick="submitReserve(${seat.id})">确认预约</button>
+    </div>`);
+}
+
+async function submitReserve(seatId) {
+  const start = document.getElementById('r-start').value;
+  const end   = document.getElementById('r-end').value;
+  if (!start || !end) { toast('请填写时间', 'warn'); return; }
+  // 使用本地时间字符串，不转 UTC，避免时区导致的时间偏移
+  const data = await POST('/api/reservations', {
+    seat_id: seatId,
+    start_time: toLocalISO(start),
+    end_time:   toLocalISO(end),
+  });
+  if (!data) return;
+  document.querySelector('.modal-overlay')?.remove();
+  toast(data.message || '预约成功！', 'success');
+  loadSeats();
+}
+
+// ─── My Reservations ──────────────────────────────────────────────────────────
+async function loadMyReservations() {
+  const data = await GET('/api/reservations');
+  if (!data) return;
+  allReservations = data;
+  renderResList(currentResFilter);
+}
+
+function filterRes(status, btn) {
+  currentResFilter = status;
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderResList(status);
+}
+
+function renderResList(status) {
+  const list = status === 'all' ? allReservations : allReservations.filter(r => r.status === status);
+  const el = document.getElementById('res-list');
+  if (!list.length) {
+    el.innerHTML = '<div class="empty"><div class="empty-icon">📋</div><p>暂无预约记录</p></div>'; return;
+  }
+  el.innerHTML = list.map(r => `
+    <div class="res-card">
+      <div class="res-card-icon">🪑</div>
+      <div class="res-card-body">
+        <div class="res-card-title">${r.seat_no || '—'} &nbsp; ${resBadge(r.status)}</div>
+        <div style="font-size:12px; color:var(--text-muted);">${r.area_name || ''}</div>
+        <div class="res-card-meta">
+          <span>📅 ${fmtTime(r.start_time)}</span>
+          <span>⏱ ${fmtTime(r.end_time)}</span>
+          ${r.checkin_time ? `<span>✅ 签到 ${fmtTime(r.checkin_time)}</span>` : ''}
+          ${r.checkout_time ? `<span>🚪 签退 ${fmtTime(r.checkout_time)}</span>` : ''}
+        </div>
+        <div class="res-card-actions">
+          ${r.status === 'pending' ? `
+            <button class="btn btn-primary btn-sm" onclick="doCheckin(${r.id})">签到</button>
+            <button class="btn btn-danger btn-sm" onclick="doCancel(${r.id})">取消预约</button>
+          ` : ''}
+          ${r.status === 'active' ? `
+            <button class="btn btn-sm" onclick="doCheckout(${r.id})">签退</button>
+          ` : ''}
+        </div>
+      </div>
+    </div>`).join('');
+}
+
+async function doCheckin(id) {
+  const d = await POST(`/api/reservations/${id}/checkin`, {});
+  if (!d) return;
+  toast(d.message || '签到成功！', 'success');
+  loadMyReservations();
+}
+async function doCheckout(id) {
+  const d = await POST(`/api/reservations/${id}/checkout`, {});
+  if (!d) return;
+  toast(d.message || '签退成功！', 'success');
+  loadMyReservations();
+}
+async function doCancel(id) {
+  if (!confirm('确认取消此预约？')) return;
+  const d = await DEL(`/api/reservations/${id}`);
+  if (!d) return;
+  toast('已取消', 'info');
+  loadMyReservations();
+}
+
+// ─── Profile ──────────────────────────────────────────────────────────────────
+async function loadProfile() {
+  const d = await GET('/api/users/me/credit');
+  if (!d || !d.data) return;
+  const { credit_score, is_banned, ban_until, logs, violations } = d.data;
+
+  const color = creditColor(credit_score);
+  document.getElementById('profile-score').textContent = credit_score;
+  document.getElementById('profile-score').style.color = color;
+  const bar = document.getElementById('profile-bar');
+  bar.style.width = credit_score + '%';
+  bar.style.background = color;
+
+  const banEl = document.getElementById('profile-ban');
+  if (is_banned) {
+    banEl.innerHTML = `<span style="color:var(--danger)">⚠ 预约权限已限制至 ${fmtDate(ban_until)}</span>`;
+  } else {
+    banEl.innerHTML = `<span style="color:var(--accent)">✓ 预约权限正常</span>`;
+  }
+
+  // logs
+  const logsEl = document.getElementById('credit-logs');
+  if (!logs.length) { logsEl.innerHTML = '<div style="color:var(--text-muted); font-size:13px;">暂无记录</div>'; }
+  else logsEl.innerHTML = `<div style="font-size:13px;">${logs.map(l => `
+    <div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--border);">
+      <span style="color:var(--text-muted);">${l.reason}</span>
+      <span style="font-weight:600; color:${l.delta >= 0 ? 'var(--accent)' : 'var(--danger)'};">${l.delta > 0 ? '+' : ''}${l.delta}</span>
+    </div>`).join('')}</div>`;
+
+  // violations
+  const vioEl = document.getElementById('vio-list');
+  if (!violations.length) { vioEl.innerHTML = '<div class="empty"><div class="empty-icon">✅</div><p>无违规记录</p></div>'; }
+  else vioEl.innerHTML = violations.map(v => `
+    <div style="padding:12px; border:1px solid var(--border); border-radius:6px; margin-bottom:10px;">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="badge badge-danger">${VIO_LABELS[v.type] || v.type}</span>
+        <span style="font-size:12px; color:var(--text-muted);">${fmtDate(v.created_at)}</span>
+      </div>
+      <div style="font-size:12px; color:var(--text-muted); margin-top:6px;">${v.description || ''}</div>
+      <div style="font-size:12px; margin-top:6px;">扣分：<span style="color:var(--danger);">-${v.credit_deducted}</span></div>
+      ${v.appealed
+        ? `<div style="font-size:12px; margin-top:6px;">申诉状态：<span class="badge badge-${v.appeal_result === 'approved' ? 'success' : v.appeal_result === 'rejected' ? 'danger' : 'warn'}">${{pending:'审核中', approved:'已通过', rejected:'已驳回'}[v.appeal_result] || ''}</span></div>`
+        : `<button class="btn btn-sm" style="margin-top:8px;" onclick="showAppeal(${v.id})">提交申诉</button>`
+      }
+    </div>`).join('');
+}
+
+function showAppeal(vioId) {
+  const overlay = openModal(`
+    <div class="modal-title">提交申诉</div>
+    <div class="form-group">
+      <label class="form-label">申诉说明（请描述情况并提供证明）</label>
+      <textarea id="appeal-note" class="form-input" rows="4" placeholder="请详细说明情况…"></textarea>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="this.closest('.modal-overlay').remove()">取消</button>
+      <button class="btn btn-primary" onclick="submitAppeal(${vioId})">提交</button>
+    </div>`);
+}
+
+async function submitAppeal(vioId) {
+  const note = document.getElementById('appeal-note').value.trim();
+  if (!note) { toast('请填写申诉说明', 'warn'); return; }
+  const d = await POST(`/api/violations/${vioId}/appeal`, { appeal_note: note });
+  if (!d) return;
+  document.querySelector('.modal-overlay')?.remove();
+  toast('申诉已提交！', 'success');
+  loadProfile();
+}
+
+// ─── WebSocket ────────────────────────────────────────────────────────────────
+function initWebSocket() {
+  makeWS('/ws/seats', msg => {
+    if (msg.type === 'seat_update') {
+      const seatsPage = document.getElementById('page-seats');
+      if (seatsPage && seatsPage.style.display !== 'none') loadSeats();
+    }
+  });
+}
+</script>
+</body>
+</html>

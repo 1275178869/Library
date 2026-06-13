@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>管理后台 · 智慧图书馆</title>
+<link rel="stylesheet" href="/static/css/main.css">
+<style>
+html, body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+}
+
+.sidebar {
+  position: fixed; left: 0; top: 0; bottom: 0;
+  width: 220px;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  display: flex; flex-direction: column;
+  z-index: 200;
+}
+.sidebar-brand {
+  padding: 20px 20px 16px;
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 10px;
+}
+.sidebar-brand .icon { font-size: 1.4rem; }
+.sidebar-brand h2 { font-size: 1rem; line-height: 1.3; }
+.sidebar-brand p { font-size: 11px; color: var(--text-muted); }
+.sidebar-nav { flex: 1; padding: 12px 10px; overflow-y: auto; }
+.sidebar-section { font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; padding: 8px 10px 4px; }
+.sidebar-link {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 12px; border-radius: 6px;
+  color: var(--text-muted); font-size: 13px;
+  cursor: pointer; border: none; background: none;
+  font-family: inherit; width: 100%; text-align: left;
+  transition: all .15s; margin-bottom: 2px;
+}
+.sidebar-link:hover { background: var(--surface2); color: var(--text); }
+.sidebar-link.active { background: rgba(46,160,67,.15); color: var(--accent); }
+.sidebar-link .icon { width: 18px; text-align: center; }
+.sidebar-footer { padding: 16px 20px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-muted); }
+
+.main-content {
+  margin-left: 220px;
+  min-height: 100vh;
+  flex: 1;               /* 占满 admin-app 剩余宽度 */
+  width: calc(100% - 220px);
+  overflow-x: hidden;
+  box-sizing: border-box;
+}
+.main-content .page { max-width: none; }
+.main-content .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.main-content .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+
+/* Alert badge on sidebar */
+.alert-dot {
+  background: var(--danger); color: white;
+  font-size: 10px; min-width: 16px; height: 16px;
+  border-radius: 8px; display: inline-flex;
+  align-items: center; justify-content: center;
+  padding: 0 4px; margin-left: auto;
+}
+
+/* Monitor grid */
+.monitor-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px,1fr)); gap: 6px; }
+.monitor-cell {
+  border: 1px solid var(--border); border-radius: 6px;
+  padding: 10px 6px; text-align: center; font-size: 11px;
+  cursor: pointer; transition: all .15s;
+}
+.monitor-cell:hover { transform: translateY(-1px); }
+.monitor-cell .cell-no { font-weight: 700; font-size: 12px; }
+.monitor-cell .cell-status { margin-top: 4px; font-size: 10px; }
+.monitor-cell.idle     { background: rgba(46,160,67,.1);  border-color: rgba(46,160,67,.3); }
+.monitor-cell.occupied { background: rgba(56,139,253,.1); border-color: rgba(56,139,253,.3); }
+.monitor-cell.temp_leave{ background: rgba(210,153,34,.1);border-color: rgba(210,153,34,.3); }
+.monitor-cell.hogging  { background: rgba(248,81,73,.1);  border-color: rgba(248,81,73,.3); animation: pulse-red 2s infinite; }
+.monitor-cell.maintenance{ background: rgba(139,148,158,.1);border-color: rgba(139,148,158,.3); }
+@keyframes pulse-red { 0%,100%{border-color:rgba(248,81,73,.3)} 50%{border-color:rgba(248,81,73,.9)} }
+
+/* Stats row */
+.stat-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; margin-bottom: 24px; }
+.mini-stat { padding: 16px; }
+.mini-stat .value { font-size: 1.8rem; font-weight: 700; font-family:'JetBrains Mono',monospace; }
+.mini-stat .label { font-size: 11px; color: var(--text-muted); margin-bottom: 4px; }
+
+/* Chart placeholder */
+.chart-bar-row { display: flex; align-items: flex-end; gap: 4px; height: 100px; margin-top: 8px; }
+.chart-bar { flex: 1; background: var(--accent2); border-radius: 3px 3px 0 0; min-height: 4px; transition: height .3s; opacity: .8; }
+.chart-bar:hover { opacity: 1; }
+.chart-labels { display: flex; gap: 4px; margin-top: 4px; }
+.chart-label { flex: 1; text-align: center; font-size: 9px; color: var(--text-muted); }
+
+/* User row actions */
+.user-actions { display: flex; gap: 6px; }
+
+/* login */
+.admin-login {
+  min-height: 100vh;
+  display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(ellipse at 30% 60%, #0d1a2a 0%, #0d1117 60%);
+}
+</style>
+</head>
+<body>
+
+<!-- Admin Login -->
+<div id="admin-login" class="admin-login" style="display:none">
+  <div style="width:360px; background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:40px 36px; box-shadow:var(--shadow);">
+    <div style="text-align:center; margin-bottom:28px;">
+      <div style="font-size:3rem; margin-bottom:8px;">🏛️</div>
+      <h1 style="font-size:1.3rem;">管理员登录</h1>
+      <p style="font-size:12px; color:var(--text-muted); margin-top:4px;">图书馆座位管理后台</p>
+    </div>
+    <div class="form-group"><label class="form-label">工号</label><input id="a-sid" class="form-input" placeholder="管理员工号" /></div>
+    <div class="form-group"><label class="form-label">密码</label><input id="a-pwd" class="form-input" type="password" placeholder="密码" /></div>
+    <button class="btn btn-primary" style="width:100%;justify-content:center;" onclick="adminLogin()">登 录</button>
+    <p style="text-align:center; margin-top:16px; font-size:12px; color:var(--text-muted);">
+      学生端：<a href="/">点击跳转</a> &nbsp;|&nbsp; 测试：admin001 / admin123
+    </p>
+  </div>
+</div>
+
+<!-- Admin App -->
+<div id="admin-app" style="display:none; width:100%; min-height:100vh;">
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <span class="icon">🏛️</span>
+      <div><h2>智慧图书馆</h2><p>管理后台</p></div>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="sidebar-section">概览</div>
+      <button class="sidebar-link active" id="sl-dashboard" onclick="showAdmin('dashboard')"><span class="icon">📊</span>仪表盘</button>
+      <button class="sidebar-link" id="sl-monitor" onclick="showAdmin('monitor')"><span class="icon">📡</span>实时监控</button>
+
+      <div class="sidebar-section" style="margin-top:8px;">管理</div>
+      <button class="sidebar-link" id="sl-alerts" onclick="showAdmin('alerts')"><span class="icon">🚨</span>占座预警 <span class="alert-dot" id="alert-count" style="display:none">0</span></button>
+      <button class="sidebar-link" id="sl-reservations" onclick="showAdmin('reservations')"><span class="icon">📋</span>预约管理</button>
+      <button class="sidebar-link" id="sl-users" onclick="showAdmin('users')"><span class="icon">👥</span>用户管理</button>
+      <button class="sidebar-link" id="sl-violations" onclick="showAdmin('violations')"><span class="icon">⚠️</span>违规管理</button>
+      <button class="sidebar-link" id="sl-seats-mgr" onclick="showAdmin('seats-mgr')"><span class="icon">🪑</span>座位管理</button>
+
+      <div class="sidebar-section" style="margin-top:8px;">分析</div>
+      <button class="sidebar-link" id="sl-stats" onclick="showAdmin('stats')"><span class="icon">📈</span>数据统计</button>
+    </nav>
+    <div class="sidebar-footer">
+      <div id="admin-name" style="font-weight:600; color:var(--text); margin-bottom:4px;"></div>
+      <div style="margin-bottom:8px;">管理员</div>
+      <button class="btn btn-sm" onclick="adminLogout()" style="width:100%; justify-content:center;">退出登录</button>
+    </div>
+  </aside>
+
+  <main class="main-content">
+    <!-- DASHBOARD -->
+    <div id="ap-dashboard" class="page">
+      <div class="page-header"><div class="page-title">📊 仪表盘</div><button class="btn" onclick="loadDashboard()">↺ 刷新</button></div>
+      <div class="stat-row" id="dash-stats"></div>
+      <div class="grid-2">
+        <div class="card">
+          <h3 style="margin-bottom:12px;">各区域使用率</h3>
+          <div id="area-usage-chart"></div>
+        </div>
+        <div class="card">
+          <h3 style="margin-bottom:12px;">高峰时段预测</h3>
+          <div id="peak-chart"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MONITOR -->
+    <div id="ap-monitor" class="page" style="display:none">
+      <div class="page-header">
+        <div class="page-title">📡 实时座位监控</div>
+        <div style="display:flex; gap:10px; align-items:center;">
+          <select id="m-area" class="form-input" onchange="loadMonitor()" style="width:180px"><option value="">全部区域</option></select>
+          <span id="ws-status" style="font-size:12px; color:var(--text-muted);">● 已连接</span>
+          <button class="btn" onclick="loadMonitor()">↺ 刷新</button>
+        </div>
+      </div>
+      <div class="card" style="margin-bottom:16px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <div id="monitor-legend"></div>
+        </div>
+        <div id="monitor-grid" class="monitor-grid"></div>
+      </div>
+    </div>
+
+    <!-- ALERTS -->
+    <div id="ap-alerts" class="page" style="display:none">
+      <div class="page-header">
+        <div class="page-title">🚨 占座预警</div>
+        <div style="display:flex;gap:10px;">
+          <button class="btn" onclick="loadAlerts('active')">待处理</button>
+          <button class="btn" onclick="loadAlerts('resolved')">已处理</button>
+          <button class="btn" onclick="loadAlerts()">全部</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="table-wrap"><table id="alerts-table">
+          <thead><tr><th>座位</th><th>区域</th><th>发现时间</th><th>预警时间</th><th>状态</th><th>操作</th></tr></thead>
+          <tbody id="alerts-body"></tbody>
+        </table></div>
+      </div>
+    </div>
+
+    <!-- RESERVATIONS -->
+    <div id="ap-reservations" class="page" style="display:none">
+      <div class="page-header"><div class="page-title">📋 预约管理</div></div>
+      <div class="card" style="margin-bottom:16px;">
+        <div class="filter-bar">
+          <input id="res-search" class="form-input" placeholder="搜索学号/姓名/座位号" oninput="filterResAdmin()" />
+          <select id="res-status-filter" class="form-input" style="width:140px" onchange="filterResAdmin()">
+            <option value="">全部状态</option>
+            <option value="pending">待签到</option>
+            <option value="active">使用中</option>
+            <option value="completed">已完成</option>
+            <option value="cancelled">已取消</option>
+            <option value="no_show">未签到</option>
+          </select>
+        </div>
+      </div>
+      <div class="card">
+        <div class="table-wrap"><table>
+          <thead><tr><th>ID</th><th>学号</th><th>姓名</th><th>座位</th><th>区域</th><th>开始</th><th>结束</th><th>状态</th><th>操作</th></tr></thead>
+          <tbody id="res-admin-body"></tbody>
+        </table></div>
+      </div>
+    </div>
+
+    <!-- USERS -->
+    <div id="ap-users" class="page" style="display:none">
+      <div class="page-header"><div class="page-title">👥 用户管理</div></div>
+      <div class="card" style="margin-bottom:16px;">
+        <input id="user-search" class="form-input" placeholder="搜索学号/姓名" oninput="filterUsers()" style="max-width:300px" />
+      </div>
+      <div class="card">
+        <div class="table-wrap"><table>
+          <thead><tr><th>学号</th><th>姓名</th><th>角色</th><th>积分</th><th>状态</th><th>限制至</th><th>操作</th></tr></thead>
+          <tbody id="users-body"></tbody>
+        </table></div>
+      </div>
+    </div>
+
+    <!-- VIOLATIONS -->
+    <div id="ap-violations" class="page" style="display:none">
+      <div class="page-header"><div class="page-title">⚠️ 违规管理</div></div>
+      <div class="card">
+        <div class="table-wrap"><table>
+          <thead><tr><th>ID</th><th>学号</th><th>姓名</th><th>类型</th><th>扣分</th><th>时间</th><th>申诉状态</th><th>操作</th></tr></thead>
+          <tbody id="vio-admin-body"></tbody>
+        </table></div>
+      </div>
+    </div>
+
+    <!-- SEATS MANAGER -->
+    <div id="ap-seats-mgr" class="page" style="display:none">
+      <div class="page-header">
+        <div class="page-title">🪑 座位管理</div>
+        <button class="btn btn-primary" onclick="showAddSeatModal()">+ 添加座位</button>
+      </div>
+      <div class="card" style="margin-bottom:16px;">
+        <div class="filter-bar">
+          <select id="sm-area" class="form-input" style="width:180px" onchange="loadSeatsAdmin()"><option value="">全部区域</option></select>
+          <select id="sm-status" class="form-input" style="width:140px" onchange="loadSeatsAdmin()">
+            <option value="">全部状态</option>
+            <option value="idle">空闲</option><option value="occupied">使用中</option>
+            <option value="maintenance">维修中</option>
+          </select>
+        </div>
+      </div>
+      <div class="card">
+        <div class="table-wrap"><table>
+          <thead><tr><th>座位号</th><th>区域</th><th>楼层</th><th>电源</th><th>网络</th><th>状态</th><th>摄像头</th><th>最后更新</th><th>操作</th></tr></thead>
+          <tbody id="seats-admin-body"></tbody>
+        </table></div>
+      </div>
+    </div>
+
+    <!-- STATS -->
+    <div id="ap-stats" class="page" style="display:none">
+      <div class="page-header"><div class="page-title">📈 数据统计</div></div>
+      <div class="grid-2">
+        <div class="card">
+          <h3 style="margin-bottom:16px;">各区域使用率</h3>
+          <div id="stats-area-table"></div>
+        </div>
+        <div class="card">
+          <h3 style="margin-bottom:16px;">违规类型分布</h3>
+          <div id="stats-vio-chart"></div>
+        </div>
+      </div>
+      <div class="card" style="margin-top:16px;">
+        <h3 style="margin-bottom:16px;">使用率趋势（今日预测）</h3>
+        <div id="stats-peak-chart"></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="/static/js/shared.js"></script>
+<script>
+// ─── State ────────────────────────────────────────────────────────────────────
+let allUsers = [], allResAdmin = [], allSeatsAdmin = [], allAreas = [];
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+window.onload = async () => {
+  if (auth.token && auth.role === 'admin') {
+    showAdminApp();
+  } else if (auth.token && auth.role !== 'admin') {
+    location.href = '/';
+  } else {
+    document.getElementById('admin-login').style.display = 'flex';
+    document.getElementById('admin-app').style.display = 'none';
+  }
+};
+
+async function adminLogin() {
+  const sid = document.getElementById('a-sid').value.trim();
+  const pwd = document.getElementById('a-pwd').value;
+  if (!sid || !pwd) { toast('请填写工号和密码', 'warn'); return; }
+  const data = await POST('/api/auth/login', { student_id: sid, password: pwd });
+  if (!data) return;
+  if (data.role !== 'admin') { toast('该账号无管理员权限', 'error'); return; }
+  auth.save(data);
+  showAdminApp();
+  toast(`欢迎，${data.name}！`, 'success');
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && document.getElementById('admin-login').style.display !== 'none') adminLogin();
+});
+function adminLogout() { auth.clear(); location.reload(); }
+
+function showAdminApp() {
+  document.getElementById('admin-login').style.display = 'none';
+  const app = document.getElementById('admin-app');
+  app.style.display = 'flex';
+  app.style.width = '100%';
+  app.style.minHeight = '100vh';
+  document.getElementById('admin-name').textContent = auth.name || '';
+  loadAreas().then(() => showAdmin('dashboard'));
+  initAdminWS();
+  // Poll alert count every 30s
+  setInterval(updateAlertCount, 30000);
+  updateAlertCount();
+}
+
+// ─── Page routing ─────────────────────────────────────────────────────────────
+const ADMIN_PAGES = ['dashboard','monitor','alerts','reservations','users','violations','seats-mgr','stats'];
+function showAdmin(name) {
+  ADMIN_PAGES.forEach(p => {
+    const el = document.getElementById('ap-' + p);
+    if (el) el.style.display = p === name ? 'block' : 'none';
+    const sl = document.getElementById('sl-' + p);
+    if (sl) sl.classList.toggle('active', p === name);
+  });
+  if (name === 'dashboard')    loadDashboard();
+  if (name === 'monitor')      loadMonitor();
+  if (name === 'alerts')       loadAlerts('active');
+  if (name === 'reservations') loadResAdmin();
+  if (name === 'users')        loadUsers();
+  if (name === 'violations')   loadViolations();
+  if (name === 'seats-mgr')    loadSeatsAdmin();
+  if (name === 'stats')        loadStats();
+}
+
+// ─── Areas ────────────────────────────────────────────────────────────────────
+async function loadAreas() {
+  const data = await GET('/api/areas');
+  if (!data) return;
+  allAreas = data;
+  ['m-area','sm-area'].forEach(id => {
+    const sel = document.getElementById(id);
+    if (!sel) return;
+    while (sel.options.length > 1) sel.remove(1);
+    data.forEach(a => {
+      const o = new Option(`${a.building_name} ${a.floor}F · ${a.name}`, a.id);
+      sel.appendChild(o);
+    });
+  });
+}
+
+// ─── Dashboard ────────────────────────────────────────────────────────────────
+async function loadDashboard() {
+  const d = await GET('/api/stats/overview');
+  if (!d) return;
+  document.getElementById('dash-stats').innerHTML = [
+    ['总座位数', d.total_seats, ''],
+    ['空闲座位', d.idle_seats, 'color:var(--idle)'],
+    ['当前使用率', d.usage_rate + '%', 'color:var(--accent2)'],
+    ['今日预约', d.today_reservations, ''],
+    ['占座预警', d.active_alerts, d.active_alerts > 0 ? 'color:var(--danger)' : ''],
+    ['注册学生', d.total_users, ''],
+  ].map(([l,v,s]) => `<div class="card mini-stat"><div class="label">${l}</div><div class="value" style="${s}">${v}</div></div>`).join('');
+
+  loadAreaChart();
+  loadPeakChart('peak-chart');
+}
+
+async function loadAreaChart() {
+  const d = await GET('/api/stats/usage');
+  if (!d || !d.data) return;
+  const items = d.data;
+  const max = Math.max(...items.map(i => i.rate), 1);
+  document.getElementById('area-usage-chart').innerHTML = `
+    <div class="chart-bar-row">${items.map(i => `
+      <div class="chart-bar" style="height:${(i.rate/max*90)}px;" title="${i.area_name}: ${i.rate}%"></div>`).join('')}
+    </div>
+    <div class="chart-labels">${items.map(i => `<div class="chart-label">${i.area_name.slice(0,4)}</div>`).join('')}</div>
+    <div style="margin-top:12px;">${items.map(i => `
+      <div style="display:flex; align-items:center; justify-content:space-between; padding:4px 0; font-size:12px; border-bottom:1px solid var(--border);">
+        <span>${i.building} ${i.floor}F · ${i.area_name}</span>
+        <span>${i.occupied}/${i.total} &nbsp; <strong>${i.rate}%</strong></span>
+      </div>`).join('')}</div>`;
+}
+
+async function loadPeakChart(containerId) {
+  const d = await GET('/api/stats/peak');
+  if (!d || !d.data) return;
+  const items = d.data;
+  const max = Math.max(...items.map(i => i.usage_rate));
+  document.getElementById(containerId).innerHTML = `
+    <div class="chart-bar-row">${items.map(i => `
+      <div class="chart-bar" style="height:${(i.usage_rate/max*90)}px; background:${i.usage_rate > 85 ? 'var(--danger)' : i.usage_rate > 65 ? 'var(--warn)' : 'var(--accent2)'};" title="${i.hour}: ${i.usage_rate}%"></div>`).join('')}
+    </div>
+    <div class="chart-labels">${items.filter((_,i) => i % 2 === 0).map(i => `<div class="chart-label" style="flex:2">${i.hour}</div>`).join('')}</div>`;
+}
+
+// ─── Monitor ──────────────────────────────────────────────────────────────────
+async function loadMonitor() {
+  const areaId = document.getElementById('m-area').value;
+  let url = '/api/seats';
+  if (areaId) url += `?area_id=${areaId}`;
+  const data = await GET(url);
+  if (!data) return;
+  document.getElementById('monitor-legend').innerHTML = renderLegend();
+  document.getElementById('monitor-grid').innerHTML = data.map(s => `
+    <div class="monitor-cell ${s.status}" onclick="showSeatDetail(${s.id})">
+      <div class="cell-no">${s.seat_no}</div>
+      <div class="cell-status">${STATUS_LABELS[s.status] || s.status}</div>
+      <div style="font-size:9px; margin-top:2px;">${s.has_power ? '🔌' : ''}${s.has_network ? '🌐' : ''}</div>
+    </div>`).join('');
+}
+
+function showSeatDetail(seatId) {
+  GET(`/api/seats/${seatId}`).then(s => {
+    if (!s) return;
+    const ov = openModal(`
+      <div class="modal-title">座位详情 — ${s.seat_no}</div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; font-size:13px; margin-bottom:20px;">
+        <div><span style="color:var(--text-muted)">区域：</span>${s.area_name}</div>
+        <div><span style="color:var(--text-muted)">楼栋：</span>${s.building_name}</div>
+        <div><span style="color:var(--text-muted)">楼层：</span>${s.floor}楼</div>
+        <div><span style="color:var(--text-muted)">状态：</span>${statusBadge(s.status)}</div>
+        <div><span style="color:var(--text-muted)">电源：</span>${s.has_power ? '✅' : '❌'}</div>
+        <div><span style="color:var(--text-muted)">网络：</span>${s.has_network ? '✅' : '❌'}</div>
+        <div><span style="color:var(--text-muted)">摄像头：</span>${s.camera_id || '无'}</div>
+        <div><span style="color:var(--text-muted)">更新：</span>${fmtTime(s.last_updated)}</div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">修改状态</label>
+        <select id="new-status" class="form-input">
+          <option value="idle">空闲</option><option value="occupied">使用中</option>
+          <option value="temp_leave">短暂离座</option><option value="hogging">长期占座</option>
+          <option value="maintenance">维修中</option>
+        </select>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="this.closest('.modal-overlay').remove()">关闭</button>
+        <button class="btn btn-warn" onclick="simHog(${s.id})">模拟占座预警</button>
+        <button class="btn btn-primary" onclick="updateSeatStatus(${s.id})">保存状态</button>
+      </div>`);
+    document.getElementById('new-status').value = s.status;
+  });
+}
+
+async function updateSeatStatus(seatId) {
+  const status = document.getElementById('new-status').value;
+  const d = await PUT(`/api/seats/${seatId}/status`, { status });
+  if (!d) return;
+  document.querySelector('.modal-overlay')?.remove();
+  toast('状态已更新', 'success');
+  loadMonitor();
+}
+
+async function simHog(seatId) {
+  const d = await POST(`/api/alerts/simulate?seat_id=${seatId}`, {});
+  if (!d) return;
+  document.querySelector('.modal-overlay')?.remove();
+  toast('已触发占座预警', 'warn');
+  loadMonitor();
+  updateAlertCount();
+}
+
+// ─── Alerts ───────────────────────────────────────────────────────────────────
+async function updateAlertCount() {
+  const d = await GET('/api/alerts?status=active');
+  if (!d) return;
+  const badge = document.getElementById('alert-count');
+  if (d.length > 0) { badge.style.display = 'inline-flex'; badge.textContent = d.length; }
+  else              { badge.style.display = 'none'; }
+}
+
+async function loadAlerts(status) {
+  let url = '/api/alerts';
+  if (status) url += `?status=${status}`;
+  const data = await GET(url);
+  if (!data) return;
+  const tbody = document.getElementById('alerts-body');
+  if (!data.length) { tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:var(--text-muted); padding:40px;">暂无预警记录</td></tr>'; return; }
+  tbody.innerHTML = data.map(a => `
+    <tr>
+      <td><strong>${a.seat_no || '—'}</strong></td>
+      <td>${a.area_name || '—'}</td>
+      <td>${fmtTime(a.detected_at)}</td>
+      <td>${fmtTime(a.alerted_at)}</td>
+      <td><span class="badge badge-${a.status === 'active' ? 'danger' : 'success'}">${a.status === 'active' ? '待处理' : '已处理'}</span></td>
+      <td>${a.status === 'active' ? `<button class="btn btn-sm btn-primary" onclick="resolveAlert(${a.id})">处理释放</button>` : `<span style="color:var(--text-muted);font-size:12px;">${fmtTime(a.resolved_at)}</span>`}</td>
+    </tr>`).join('');
+}
+
+async function resolveAlert(id) {
+  const d = await POST(`/api/alerts/${id}/resolve`, {});
+  if (!d) return;
+  toast('预警已处理，座位已释放', 'success');
+  loadAlerts('active');
+  updateAlertCount();
+}
+
+// ─── Reservations Admin ───────────────────────────────────────────────────────
+async function loadResAdmin() {
+  const data = await GET('/api/reservations');
+  if (!data) return;
+  allResAdmin = data;
+  renderResAdmin(data);
+}
+
+function filterResAdmin() {
+  const q      = document.getElementById('res-search').value.toLowerCase();
+  const status = document.getElementById('res-status-filter').value;
+  const filtered = allResAdmin.filter(r =>
+    (!q || (r.user_name||'').toLowerCase().includes(q) || (r.seat_no||'').toLowerCase().includes(q)) &&
+    (!status || r.status === status)
+  );
+  renderResAdmin(filtered);
+}
+
+function renderResAdmin(list) {
+  const tbody = document.getElementById('res-admin-body');
+  if (!list.length) { tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:40px;">暂无数据</td></tr>'; return; }
+  tbody.innerHTML = list.map(r => `
+    <tr>
+      <td style="color:var(--text-muted)">#${r.id}</td>
+      <td style="font-family:'JetBrains Mono',monospace;font-size:12px;">${r.user_id}</td>
+      <td>${r.user_name || '—'}</td>
+      <td><strong>${r.seat_no || '—'}</strong></td>
+      <td>${r.area_name || '—'}</td>
+      <td style="font-size:12px;">${fmtTime(r.start_time)}</td>
+      <td style="font-size:12px;">${fmtTime(r.end_time)}</td>
+      <td>${resBadge(r.status)}</td>
+      <td>${['pending','active'].includes(r.status) ? `<button class="btn btn-sm btn-danger" onclick="cancelResAdmin(${r.id})">取消</button>` : '—'}</td>
+    </tr>`).join('');
+}
+
+async function cancelResAdmin(id) {
+  if (!confirm('确认取消此预约？')) return;
+  const d = await DEL(`/api/reservations/${id}`);
+  if (!d) return;
+  toast('已取消', 'info');
+  loadResAdmin();
+}
+
+// ─── Users ────────────────────────────────────────────────────────────────────
+async function loadUsers() {
+  const data = await GET('/api/users');
+  if (!data) return;
+  allUsers = data;
+  renderUsers(data);
+}
+
+function filterUsers() {
+  const q = document.getElementById('user-search').value.toLowerCase();
+  renderUsers(allUsers.filter(u => u.name.toLowerCase().includes(q) || u.student_id.toLowerCase().includes(q)));
+}
+
+function renderUsers(list) {
+  const tbody = document.getElementById('users-body');
+  tbody.innerHTML = list.map(u => `
+    <tr>
+      <td style="font-family:'JetBrains Mono',monospace;font-size:12px;">${u.student_id}</td>
+      <td>${u.name}</td>
+      <td><span class="badge badge-${u.role === 'admin' ? 'info' : 'maint'}">${u.role === 'admin' ? '管理员' : '学生'}</span></td>
+      <td style="font-weight:600; color:${u.credit_score >= 80 ? 'var(--accent)' : u.credit_score >= 60 ? 'var(--warn)' : 'var(--danger)'};">${u.credit_score}</td>
+      <td>${u.is_banned ? '<span class="badge badge-danger">已限制</span>' : '<span class="badge badge-success">正常</span>'}</td>
+      <td style="font-size:12px;">${u.ban_until ? fmtDate(u.ban_until) : '—'}</td>
+      <td>
+        <div class="user-actions">
+          <button class="btn btn-sm btn-info" onclick="showCreditModal(${u.id}, '${u.name}', ${u.credit_score})">积分</button>
+          <button class="btn btn-sm" onclick="showUserVio(${u.id}, '${u.name}')">违规</button>
+        </div>
+      </td>
+    </tr>`).join('');
+}
+
+function showCreditModal(uid, name, current) {
+  openModal(`
+    <div class="modal-title">调整积分 — ${name}</div>
+    <div style="margin-bottom:16px;font-size:13px;color:var(--text-muted);">当前积分：<strong style="color:var(--text)">${current}</strong></div>
+    <div class="form-group"><label class="form-label">调整值（正数加分，负数扣分）</label>
+      <input id="credit-delta" class="form-input" type="number" placeholder="如 +10 或 -10" /></div>
+    <div class="form-group"><label class="form-label">原因</label>
+      <input id="credit-reason" class="form-input" placeholder="填写调整原因" /></div>
+    <div class="modal-footer">
+      <button class="btn" onclick="this.closest('.modal-overlay').remove()">取消</button>
+      <button class="btn btn-primary" onclick="doAdjustCredit(${uid})">确认</button>
+    </div>`);
+}
+
+async function doAdjustCredit(uid) {
+  const delta  = parseInt(document.getElementById('credit-delta').value);
+  const reason = document.getElementById('credit-reason').value.trim();
+  if (isNaN(delta) || !reason) { toast('请填写完整', 'warn'); return; }
+  const d = await PUT(`/api/users/${uid}/credit`, { delta, reason });
+  if (!d) return;
+  document.querySelector('.modal-overlay')?.remove();
+  toast('积分已调整', 'success');
+  loadUsers();
+}
+
+async function showUserVio(uid, name) {
+  const data = await GET(`/api/users/${uid}/violations`);
+  if (!data) return;
+  openModal(`
+    <div class="modal-title">违规记录 — ${name}</div>
+    ${data.length === 0 ? '<div class="empty"><div class="empty-icon">✅</div><p>无违规记录</p></div>' :
+      `<div class="table-wrap"><table>
+        <thead><tr><th>类型</th><th>扣分</th><th>时间</th><th>申诉</th></tr></thead>
+        <tbody>${data.map(v => `<tr>
+          <td>${VIO_LABELS[v.type]||v.type}</td>
+          <td style="color:var(--danger)">-${v.credit_deducted}</td>
+          <td style="font-size:12px;">${fmtDate(v.created_at)}</td>
+          <td>${v.appealed ? `<span class="badge badge-${v.appeal_result === 'approved' ? 'success' : v.appeal_result === 'rejected' ? 'danger' : 'warn'}">${{pending:'审核中',approved:'已通过',rejected:'已驳回'}[v.appeal_result]||''}</span>` : '—'}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>`}
+    <div class="modal-footer"><button class="btn" onclick="this.closest('.modal-overlay').remove()">关闭</button></div>`);
+}
+
+// ─── Violations Admin ─────────────────────────────────────────────────────────
+async function loadViolations() {
+  const data = await GET('/api/violations');
+  if (!data) return;
+  const tbody = document.getElementById('vio-admin-body');
+  tbody.innerHTML = data.map(v => `
+    <tr>
+      <td style="color:var(--text-muted)">#${v.id}</td>
+      <td style="font-family:'JetBrains Mono',monospace;font-size:12px;">${v.user_id}</td>
+      <td>${v.user_name || '—'}</td>
+      <td>${VIO_LABELS[v.type]||v.type}</td>
+      <td style="color:var(--danger)">-${v.credit_deducted}</td>
+      <td style="font-size:12px;">${fmtDate(v.created_at)}</td>
+      <td>${v.appealed
+        ? `<span class="badge badge-${v.appeal_result === 'approved' ? 'success' : v.appeal_result === 'rejected' ? 'danger' : 'warn'}">${{pending:'审核中',approved:'已通过',rejected:'已驳回'}[v.appeal_result]||v.appeal_result}</span>`
+        : '—'}</td>
+      <td>${v.appealed && v.appeal_result === 'pending'
+        ? `<div style="display:flex;gap:6px;">
+            <button class="btn btn-sm btn-primary" onclick="reviewAppeal(${v.id},'approved')">通过</button>
+            <button class="btn btn-sm btn-danger"  onclick="reviewAppeal(${v.id},'rejected')">驳回</button>
+          </div>`
+        : '—'}</td>
+    </tr>`).join('');
+}
+
+async function reviewAppeal(vioId, result) {
+  const label = result === 'approved' ? '通过申诉（将恢复积分）' : '驳回申诉';
+  if (!confirm(`确认${label}？`)) return;
+  const d = await PUT(`/api/violations/${vioId}/appeal`, { result });
+  if (!d) return;
+  toast(result === 'approved' ? '申诉已通过，积分已恢复' : '申诉已驳回', result === 'approved' ? 'success' : 'warn');
+  loadViolations();
+}
+
+// ─── Seats Admin ──────────────────────────────────────────────────────────────
+async function loadSeatsAdmin() {
+  const areaId = document.getElementById('sm-area').value;
+  const status = document.getElementById('sm-status').value;
+  let url = '/api/seats';
+  const params = [];
+  if (areaId) params.push(`area_id=${areaId}`);
+  if (status) params.push(`status=${status}`);
+  if (params.length) url += '?' + params.join('&');
+  const data = await GET(url);
+  if (!data) return;
+  allSeatsAdmin = data;
+  const tbody = document.getElementById('seats-admin-body');
+  tbody.innerHTML = data.map(s => `
+    <tr>
+      <td><strong>${s.seat_no}</strong></td>
+      <td>${s.area_name || '—'}</td>
+      <td>${s.floor || '—'}楼</td>
+      <td>${s.has_power ? '✅' : '❌'}</td>
+      <td>${s.has_network ? '✅' : '❌'}</td>
+      <td>${statusBadge(s.status)}</td>
+      <td style="font-size:11px;color:var(--text-muted);">${s.camera_id || '无'}</td>
+      <td style="font-size:12px;">${fmtTime(s.last_updated)}</td>
+      <td>
+        <div style="display:flex;gap:6px;">
+          <button class="btn btn-sm" onclick="quickStatus(${s.id},'${s.status}')">改状态</button>
+          <button class="btn btn-sm btn-danger" onclick="deleteSeat(${s.id},'${s.seat_no}')">删除</button>
+        </div>
+      </td>
+    </tr>`).join('');
+}
+
+function quickStatus(id, current) {
+  openModal(`
+    <div class="modal-title">修改座位状态</div>
+    <div class="form-group"><label class="form-label">新状态</label>
+      <select id="qs-status" class="form-input">
+        <option value="idle">空闲</option><option value="occupied">使用中</option>
+        <option value="temp_leave">短暂离座</option><option value="hogging">长期占座</option>
+        <option value="maintenance">维修中</option>
+      </select></div>
+    <div class="modal-footer">
+      <button class="btn" onclick="this.closest('.modal-overlay').remove()">取消</button>
+      <button class="btn btn-primary" onclick="doQuickStatus(${id})">保存</button>
+    </div>`);
+  document.getElementById('qs-status').value = current;
+}
+
+async function doQuickStatus(id) {
+  const status = document.getElementById('qs-status').value;
+  const d = await PUT(`/api/seats/${id}/status`, { status });
+  if (!d) return;
+  document.querySelector('.modal-overlay')?.remove();
+  toast('状态已更新', 'success');
+  loadSeatsAdmin();
+}
+
+async function deleteSeat(id, no) {
+  if (!confirm(`确认删除座位 ${no}？此操作不可撤销。`)) return;
+  const d = await DEL(`/api/seats/${id}`);
+  if (!d) return;
+  toast('已删除', 'info');
+  loadSeatsAdmin();
+}
+
+function showAddSeatModal() {
+  openModal(`
+    <div class="modal-title">添加座位</div>
+    <div class="form-group"><label class="form-label">座位号</label><input id="new-seat-no" class="form-input" placeholder="如 A1-001" /></div>
+    <div class="form-group"><label class="form-label">所属区域</label>
+      <select id="new-seat-area" class="form-input">
+        ${allAreas.map(a => `<option value="${a.id}">${a.building_name} · ${a.floor}F · ${a.name}</option>`).join('')}
+      </select></div>
+    <div class="form-group" style="display:flex;gap:16px;">
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="new-power"> 有电源插座</label>
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="new-network"> 有网络接口</label>
+    </div>
+    <div class="form-group"><label class="form-label">摄像头编号（可选）</label><input id="new-cam" class="form-input" placeholder="如 CAM-007" /></div>
+    <div class="modal-footer">
+      <button class="btn" onclick="this.closest('.modal-overlay').remove()">取消</button>
+      <button class="btn btn-primary" onclick="doAddSeat()">添加</button>
+    </div>`);
+}
+
+async function doAddSeat() {
+  const body = {
+    seat_no:    document.getElementById('new-seat-no').value.trim(),
+    area_id:    parseInt(document.getElementById('new-seat-area').value),
+    has_power:  document.getElementById('new-power').checked,
+    has_network:document.getElementById('new-network').checked,
+    camera_id:  document.getElementById('new-cam').value.trim() || null,
+  };
+  if (!body.seat_no) { toast('请填写座位号', 'warn'); return; }
+  const d = await POST('/api/seats', body);
+  if (!d) return;
+  document.querySelector('.modal-overlay')?.remove();
+  toast('座位已添加', 'success');
+  loadSeatsAdmin();
+}
+
+// ─── Stats ────────────────────────────────────────────────────────────────────
+async function loadStats() {
+  const [usage, vio] = await Promise.all([GET('/api/stats/usage'), GET('/api/stats/violations')]);
+
+  if (usage && usage.data) {
+    document.getElementById('stats-area-table').innerHTML = `
+      <table><thead><tr><th>区域</th><th>楼栋</th><th>总数</th><th>占用</th><th>使用率</th></tr></thead>
+      <tbody>${usage.data.map(i => `<tr>
+        <td>${i.area_name}</td><td>${i.building} ${i.floor}F</td>
+        <td>${i.total}</td><td>${i.occupied}</td>
+        <td><div style="display:flex;align-items:center;gap:8px;">
+          <div style="flex:1;height:6px;background:var(--border);border-radius:3px;overflow:hidden;">
+            <div style="width:${i.rate}%;height:100%;background:${i.rate>80?'var(--danger)':i.rate>60?'var(--warn)':'var(--accent)'};border-radius:3px;"></div>
+          </div>${i.rate}%</div></td>
+      </tr>`).join('')}</tbody></table>`;
+  }
+
+  if (vio && vio.data) {
+    const total = vio.data.reduce((s, v) => s + v.count, 0);
+    document.getElementById('stats-vio-chart').innerHTML = vio.data.map(v => `
+      <div style="margin-bottom:12px;">
+        <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px;">
+          <span>${VIO_LABELS[v.type]||v.type}</span><span>${v.count} 次</span></div>
+        <div style="height:8px;background:var(--border);border-radius:4px;overflow:hidden;">
+          <div style="width:${total>0?(v.count/total*100):0}%;height:100%;background:var(--danger);border-radius:4px;"></div>
+        </div></div>`).join('') || '<div style="color:var(--text-muted);font-size:13px;">暂无数据</div>';
+  }
+
+  loadPeakChart('stats-peak-chart');
+}
+
+// ─── WebSocket ────────────────────────────────────────────────────────────────
+function initAdminWS() {
+  const statusEl = document.getElementById('ws-status');
+  
+  // Seats WS
+  const wsSeats = makeWS('/ws/seats', msg => {
+    if (msg.type === 'seat_update') {
+      const ap = document.getElementById('ap-monitor');
+      if (ap && ap.style.display !== 'none') loadMonitor();
+    }
+  });
+
+  // Alerts WS
+  makeWS('/ws/alerts', msg => {
+    if (msg.type === 'hog_alert') {
+      toast(`🚨 占座预警：${msg.seat_no}（${msg.area_name}）`, 'warn', 6000);
+      updateAlertCount();
+    }
+  });
+
+  if (statusEl) statusEl.textContent = '● 已连接';
+}
+</script>
+</body>
+</html>
